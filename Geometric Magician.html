@@ -1,0 +1,1663 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>幾何魔法師｜全互動冒險</title>
+<!-- MediaPipe Hands CDN -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --ink: #39415d;
+    --muted: #7b7890;
+    --purple: #7868c8;
+    --purple-dark: #5d50a6;
+    --purple-soft: #f4f0ff;
+    --mint: #4fb897;
+    --mint-soft: #eaf8f3;
+    --gold: #f5b942;
+    --coral: #ff7f7f;
+    --line: #e9e2f5;
+    --card: rgba(255, 255, 255, 0.94);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    background: linear-gradient(135deg, #f6f1ff 0%, #fff8ee 52%, #effaf7 100%);
+    font-family: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif;
+    color: var(--ink);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  button { font: inherit; cursor: pointer; border: 0; }
+  .app { max-width: 980px; margin: 0 auto; padding: 16px 14px 64px; position: relative; z-index: 2; }
+
+  /* 頂部標題與控制列 */
+  header { text-align: center; padding: 6px 0 12px; }
+  .logo {
+    font-size: clamp(24px, 4.5vw, 40px);
+    font-weight: 900;
+    letter-spacing: 2px;
+    color: #6d5cbd;
+    text-shadow: 2px 3px 0 #fff;
+  }
+  .subtitle { color: var(--muted); font-size: 14px; margin-top: 4px; }
+
+  .topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin: 8px 0 16px;
+  }
+  .progress-wrap { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .progress { display: flex; gap: 7px; align-items: center; }
+  .dot {
+    width: 13px; height: 13px; border-radius: 50%;
+    background: #ded9eb; transition: all 0.25s;
+  }
+  .dot.done { background: var(--mint); }
+  .dot.current { background: var(--purple); box-shadow: 0 0 0 4px #e9e3ff; transform: scale(1.1); }
+  .pill {
+    background: #fff; border: 1.5px solid var(--line); border-radius: 99px;
+    padding: 7px 14px; font-size: 13px; font-weight: 800; color: var(--ink);
+    box-shadow: 0 3px 10px rgba(109, 92, 189, 0.06);
+  }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .ctrl-btn {
+    background: #fff; border: 2px solid var(--line); border-radius: 99px;
+    padding: 7px 13px; font-size: 13px; font-weight: 800; color: var(--ink);
+    display: inline-flex; align-items: center; gap: 5px;
+    transition: all 0.15s; box-shadow: 0 3px 0 #e6def2;
+  }
+  .ctrl-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #e6def2; }
+  .ctrl-btn.active { background: var(--purple); color: #fff; border-color: var(--purple-dark); box-shadow: 0 3px 0 var(--purple-dark); }
+
+  /* 主面板 */
+  .panel {
+    background: var(--card);
+    border: 2px solid var(--line);
+    border-radius: 26px;
+    padding: clamp(16px, 3vw, 28px);
+    box-shadow: 0 12px 34px rgba(85, 69, 138, 0.09);
+    position: relative;
+  }
+  h2 { font-size: clamp(20px, 3vw, 28px); margin: 0 0 8px; }
+  .badge {
+    display: inline-block; background: #eee9ff; color: #6b5bb5;
+    padding: 5px 11px; border-radius: 99px; font-size: 12px; font-weight: 800; margin-bottom: 10px;
+  }
+  .instruction {
+    background: #f7f3ff; border-left: 5px solid var(--purple);
+    border-radius: 14px; padding: 12px 15px; margin: 12px 0 16px;
+    line-height: 1.65; font-size: 15px; font-weight: 600;
+  }
+  .btn {
+    background: var(--purple); color: #fff; padding: 12px 24px;
+    border-radius: 15px; font-weight: 800; font-size: 16px;
+    box-shadow: 0 4px 0 var(--purple-dark); transition: transform 0.12s;
+  }
+  .btn:hover:not(:disabled) { filter: brightness(1.05); }
+  .btn:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 2px 0 var(--purple-dark); }
+  .btn.secondary { background: #f4edf9; color: #62558e; box-shadow: 0 4px 0 #e0d5ed; }
+  .btn.mint { background: var(--mint); color: #fff; box-shadow: 0 4px 0 #3a9678; }
+  .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+  .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 18px; }
+  .feedback {
+    min-height: 30px; text-align: center; font-weight: 800;
+    font-size: 16px; margin-top: 12px; color: var(--purple);
+  }
+  .feedback.good { color: #2e8a6b; }
+  .feedback.warn { color: #d67a1e; }
+  .feedback.err { color: #c94f4f; }
+
+  /* 關卡開場 */
+  .intro { text-align: center; padding: 26px 12px; }
+  .magic-hero { font-size: 64px; margin: 8px 0; display: inline-block; animation: float 2.4s ease-in-out infinite; }
+  @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
+
+  /* 關卡一：描圖畫布與特徵卡 */
+  .canvas-stage { position: relative; max-width: 440px; margin: 12px auto; }
+  .canvas-wrap {
+    background: #fff; border: 2.5px dashed #d3c9ea; border-radius: 22px;
+    padding: 8px; box-shadow: inset 0 2px 10px rgba(120, 104, 200, 0.05);
+  }
+  canvas.draw-canvas { width: 100%; height: auto; display: block; touch-action: none; border-radius: 14px; }
+  .feature-card {
+    margin: 14px auto 0; max-width: 440px;
+    background: linear-gradient(135deg, #fffdf4, #eaf8f3);
+    border: 2px solid var(--mint); border-radius: 18px;
+    padding: 14px 16px; text-align: center;
+    animation: popIn 0.35s ease;
+  }
+  @keyframes popIn { 0% { opacity: 0; transform: scale(0.92); } 100% { opacity: 1; transform: scale(1); } }
+  .feature-card h3 { margin: 0 0 6px; color: #2c7c60; font-size: 19px; }
+  .feature-chips { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .chip { background: #fff; border: 1.5px solid #bfe6d7; color: #2e6e58; border-radius: 99px; padding: 4px 12px; font-size: 13px; font-weight: 800; }
+
+  /* 關卡二：選擇題與互動數邊數角（加大間距，降低手抖誤觸） */
+  .choice-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 16px; margin: 18px 0;
+  }
+  .choice {
+    background: #fff; border: 2.5px solid #e9e4f2; border-radius: 20px;
+    padding: 16px 12px; min-height: 126px; color: var(--ink); font-weight: 800; font-size: 15px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    transition: all 0.15s; box-shadow: 0 4px 0 #ebe6f4;
+  }
+  .choice:hover, .hand-hover {
+    border-color: var(--purple) !important;
+    transform: translateY(-2px) scale(1.03);
+    box-shadow: 0 0 0 5px rgba(120, 104, 200, 0.2);
+  }
+  .choice.correct { border-color: var(--mint); background: var(--mint-soft); }
+  .choice.wrong { border-color: var(--coral); background: #fff2f2; }
+  .svg-stage {
+    display: flex; justify-content: center; align-items: center;
+    background: #faf8ff; border: 2.5px dashed #d3c9ea; border-radius: 22px; padding: 14px;
+    margin: 12px auto; max-width: 440px;
+  }
+  .hit-edge { stroke: transparent; stroke-width: 28; cursor: pointer; stroke-linecap: round; }
+  .vis-edge { stroke: #cfc7e6; stroke-width: 11; stroke-linecap: round; transition: all 0.2s; }
+  .vis-edge.done { stroke: var(--mint); filter: drop-shadow(0 0 6px #8acdb7); }
+  .hit-corner { fill: #fff; stroke: var(--purple); stroke-width: 4; cursor: pointer; transition: all 0.2s; }
+  .hit-corner.done { fill: var(--gold); stroke: #d48f15; }
+
+  /* 關卡三：拖曳修復機關 */
+  .bridge-scene {
+    position: relative;
+    background: linear-gradient(180deg, #d8f2ff 0%, #eefaff 62%, #87cfa0 62%, #6fb989 100%);
+    border-radius: 22px; height: 250px; border: 2px solid #c5e3ee;
+    overflow: hidden; margin: 14px 0;
+  }
+  .scene-tag {
+    position: absolute; top: 12px; left: 14px;
+    background: rgba(255,255,255,0.85); color: var(--purple-dark);
+    padding: 4px 12px; border-radius: 99px; font-size: 12px; font-weight: 800;
+    z-index: 4;
+  }
+  .cloud { position: absolute; font-size: 32px; opacity: 0.75; }
+  .bridge-deck {
+    position: absolute; left: 5%; right: 5%; bottom: 68px; height: 24px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .deck-side { flex: 1; height: 24px; background: #a8794c; border-radius: 6px; box-shadow: 0 5px 0 #7f5732; }
+  .drop-zone {
+    width: 132px; height: 96px; margin: 0 6px;
+    background: rgba(255, 255, 255, 0.62); border: 3px dashed var(--purple);
+    border-radius: 16px; display: flex; align-items: center; justify-content: center;
+    transform: translateY(-28px); transition: all 0.2s; font-weight: 900; color: var(--purple); font-size: 26px;
+  }
+  .drop-zone.over { background: #fff6cf; border-color: var(--gold); transform: translateY(-28px) scale(1.06); }
+  .drop-zone.filled { background: transparent; border-color: transparent; }
+  .wizard-actor {
+    position: absolute; font-size: 46px; left: 6%; bottom: 88px;
+    transition: left 1.15s cubic-bezier(.45,0,.2,1); z-index: 3;
+  }
+  .wizard-actor.walk { left: 78%; }
+  .tray {
+    display: flex; justify-content: center; gap: 12px; flex-wrap: wrap;
+    background: #faf7ff; border: 2px solid var(--line); border-radius: 18px; padding: 14px;
+  }
+  .drag-piece {
+    width: 92px; height: 90px; background: #fff; border: 2.5px solid var(--line);
+    border-radius: 18px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    cursor: grab; box-shadow: 0 5px 12px rgba(0, 0, 0, 0.08);
+    touch-action: none; user-select: none; transition: transform 0.15s, border-color 0.15s;
+  }
+  .drag-piece:hover { border-color: var(--purple); }
+  .drag-piece span { font-size: 12px; font-weight: 800; color: var(--muted); margin-top: 2px; }
+  .floating-drag {
+    position: fixed; z-index: 500; pointer-events: none;
+    transform: translate(-50%, -50%) scale(1.08);
+    filter: drop-shadow(0 10px 18px rgba(109, 92, 189, 0.35));
+  }
+  .shake { animation: shake 0.35s ease; }
+  @keyframes shake {
+    0%, 100% { transform: translateY(-28px) translateX(0); }
+    25% { transform: translateY(-28px) translateX(-10px); }
+    75% { transform: translateY(-28px) translateX(10px); }
+  }
+
+  /* 全螢幕粒子畫布 */
+  #fxCanvas { position: fixed; inset: 0; pointer-events: none; z-index: 900; }
+
+  /* 攝影機手勢預覽小視窗（含骨架畫布） */
+  #camBox {
+    position: fixed; right: 14px; bottom: 14px; width: 190px;
+    background: rgba(255, 255, 255, 0.94); border: 2.5px solid var(--purple);
+    border-radius: 18px; padding: 6px; box-shadow: 0 10px 26px rgba(0,0,0,0.2);
+    z-index: 800; display: none;
+  }
+  .cam-wrap { position: relative; width: 100%; border-radius: 12px; overflow: hidden; background: #1e1b2e; }
+  #camBox video { width: 100%; display: block; transform: scaleX(-1); }
+  #camOverlay { position: absolute; inset: 0; width: 100%; height: 100%; transform: scaleX(-1); pointer-events: none; }
+  #camStatus { font-size: 11px; font-weight: 800; text-align: center; color: var(--purple); margin-top: 5px; line-height: 1.35; }
+  #camCloseBtn {
+    width: 100%; margin-top: 4px; background: #f4edf9; color: #5d50a6;
+    font-size: 11px; font-weight: 800; padding: 4px; border-radius: 8px;
+  }
+  #handCursor {
+    position: fixed; width: 28px; height: 28px; border-radius: 50%;
+    background: radial-gradient(circle, #fff 0%, #f5b942 45%, rgba(120,104,200,0.65) 100%);
+    border: 2.5px solid #fff; box-shadow: 0 0 16px rgba(245, 185, 66, 0.95);
+    pointer-events: none; z-index: 950; transform: translate(-50%, -50%);
+    display: none;
+  }
+  #handCursor.pinch {
+    transform: translate(-50%, -50%) scale(1.38);
+    background: radial-gradient(circle, #fff 0%, #4fb897 50%, rgba(79,184,151,0.75) 100%);
+    box-shadow: 0 0 22px rgba(79, 184, 151, 1);
+  }
+  /* 停駐自動點擊進度環（Dwell Click） */
+  #dwellRing {
+    position: fixed; width: 60px; height: 60px;
+    margin-left: -30px; margin-top: -30px;
+    pointer-events: none; z-index: 960; display: none;
+  }
+  /* 自訂通知橫幅（不使用 alert） */
+  #toast {
+    position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
+    background: #39415d; color: #fff; padding: 11px 20px; border-radius: 16px;
+    font-size: 14px; font-weight: 700; z-index: 1000; display: none;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.22); max-width: 92vw; text-align: center; line-height: 1.5;
+  }
+  .completion { text-align: center; padding: 26px 10px; }
+  .summary-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 10px; margin: 20px 0; text-align: left;
+  }
+  .summary-item {
+    background: #f8f5ff; border: 1.5px solid var(--line); border-radius: 16px; padding: 12px 14px;
+    font-size: 14px; font-weight: 700;
+  }
+  @media (max-width: 560px) {
+    .topbar { justify-content: center; }
+    #camBox { width: 142px; right: 8px; bottom: 8px; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="fxCanvas"></canvas>
+<div id="handCursor"></div>
+<!-- 停駐自動點擊進度環 -->
+<svg id="dwellRing" viewBox="0 0 44 44">
+  <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(120,104,200,0.22)" stroke-width="5"/>
+  <circle id="dwellArc" cx="22" cy="22" r="18" fill="none" stroke="#4fb897" stroke-width="5"
+          stroke-linecap="round" stroke-dasharray="113.1" stroke-dashoffset="113.1"
+          transform="rotate(-90 22 22)"/>
+</svg>
+<div id="toast"></div>
+
+<!-- 攝影機手勢預覽小視窗（含骨架關鍵點疊層） -->
+<div id="camBox">
+  <div class="cam-wrap">
+    <video id="webcam" playsinline muted autoplay></video>
+    <canvas id="camOverlay" width="320" height="240"></canvas>
+  </div>
+  <div id="camStatus">正在初始化鏡頭…</div>
+  <button id="camCloseBtn" onclick="disableHandMode()">切回滑鼠／觸控</button>
+</div>
+
+<div class="app">
+  <header>
+    <div class="logo">✨ 幾何魔法師｜全互動冒險 ✨</div>
+    <div class="subtitle">6 大幾何圖形：三角形、正方形、長方形、圓形、梯形、箏形｜軌跡描繪・數邊數角・拖曳修復・自由辨識・手勢追蹤</div>
+  </header>
+
+  <div class="topbar">
+    <div class="progress-wrap">
+      <div class="progress" id="progress"></div>
+      <div class="pill" id="stageLabel">第 1 關｜魔法繪圖師</div>
+    </div>
+    <div class="controls">
+      <button class="ctrl-btn" id="modeBtn" onclick="toggleInputMode()">🖱️ 滑鼠／觸控模式</button>
+      <button class="ctrl-btn" id="muteBtn" onclick="toggleMute()">🔊 音效：開</button>
+    </div>
+  </div>
+
+  <main id="game" class="panel"></main>
+</div>
+
+<script>
+/* =====================================================================
+   通用系統 1：Web Audio API 魔法音效（免外部音檔）
+===================================================================== */
+let audioCtx = null;
+let muted = false;
+
+function ensureAudio() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function playTone(freq, dur = 0.14, type = 'sine', vol = 0.12) {
+  if (muted) return;
+  try {
+    ensureAudio();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + dur);
+  } catch (e) {}
+}
+
+function playClick() { playTone(560, 0.08, 'sine', 0.09); }
+function playCount(idx) {
+  const scale = [392, 440, 523.25, 587.33, 659.25, 783.99, 880, 1046.5];
+  playTone(scale[idx % scale.length], 0.16, 'triangle', 0.13);
+}
+function playError() { playTone(195, 0.22, 'sawtooth', 0.09); }
+function playWin() {
+  [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+    setTimeout(() => playTone(f, 0.24, 'triangle', 0.13), i * 95);
+  });
+}
+
+function toggleMute() {
+  muted = !muted;
+  document.getElementById('muteBtn').textContent = muted ? '🔇 音效：關' : '🔊 音效：開';
+  if (!muted) playClick();
+}
+
+function showToast(msg, ms = 3600) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.display = 'block';
+  clearTimeout(showToast._timer);
+  showToast._timer = setTimeout(() => { t.style.display = 'none'; }, ms);
+}
+
+/* =====================================================================
+   通用系統 2：全螢幕魔法粒子特效 Canvas
+===================================================================== */
+const fxCanvas = document.getElementById('fxCanvas');
+const fxCtx = fxCanvas.getContext('2d');
+let particles = [];
+
+function resizeFx() {
+  fxCanvas.width = window.innerWidth;
+  fxCanvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resizeFx);
+resizeFx();
+
+function burst(x, y, colors = ['#f5b942', '#4fb897', '#8b7bd3', '#ff8fb1'], count = 20) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 2.2 + Math.random() * 5.2;
+    particles.push({
+      x, y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 1.8,
+      life: 1,
+      size: 4 + Math.random() * 5,
+      color: colors[i % colors.length],
+      star: i % 2 === 0
+    });
+  }
+}
+
+function fxLoop() {
+  fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+  particles = particles.filter(p => p.life > 0);
+  for (const p of particles) {
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.14;
+    p.life -= 0.024;
+    fxCtx.save();
+    fxCtx.globalAlpha = Math.max(0, p.life);
+    fxCtx.fillStyle = p.color;
+    fxCtx.translate(p.x, p.y);
+    if (p.star) {
+      fxCtx.beginPath();
+      for (let i = 0; i < 5; i++) {
+        fxCtx.lineTo(Math.cos((18 + i * 72) * Math.PI / 180) * p.size, -Math.sin((18 + i * 72) * Math.PI / 180) * p.size);
+        fxCtx.lineTo(Math.cos((54 + i * 72) * Math.PI / 180) * p.size * 0.45, -Math.sin((54 + i * 72) * Math.PI / 180) * p.size * 0.45);
+      }
+      fxCtx.closePath();
+      fxCtx.fill();
+    } else {
+      fxCtx.beginPath();
+      fxCtx.arc(0, 0, p.size * 0.65, 0, Math.PI * 2);
+      fxCtx.fill();
+    }
+    fxCtx.restore();
+  }
+  requestAnimationFrame(fxLoop);
+}
+fxLoop();
+
+/* =====================================================================
+   通用系統 3：MediaPipe Hands 攝影機手勢模式（含停駐自動點擊 Dwell Click）
+===================================================================== */
+let handMode = false;
+let mpHands = null;
+let camStream = null;
+let camRafId = null;
+let isSendingFrame = false;
+let lastPinch = false;
+let smoothX = window.innerWidth / 2;
+let smoothY = window.innerHeight / 2;
+let lastCursor = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+
+// 停駐自動點擊狀態
+const DWELL_MS = 900;
+let dwellTarget = null;
+let dwellStart = 0;
+let dwellFired = false;
+
+const handCursorEl = document.getElementById('handCursor');
+const dwellRingEl = document.getElementById('dwellRing');
+const dwellArcEl = document.getElementById('dwellArc');
+const camBoxEl = document.getElementById('camBox');
+const camStatusEl = document.getElementById('camStatus');
+const camOverlayEl = document.getElementById('camOverlay');
+const camOverlayCtx = camOverlayEl.getContext('2d');
+const modeBtnEl = document.getElementById('modeBtn');
+const videoEl = document.getElementById('webcam');
+
+function resetDwell() {
+  if (dwellTarget) dwellTarget.classList.remove('hand-hover');
+  dwellTarget = null;
+  dwellFired = false;
+  dwellRingEl.style.display = 'none';
+  dwellArcEl.style.strokeDashoffset = '113.1';
+}
+
+function updateDwellClick(x, y) {
+  const el = document.elementFromPoint(x, y);
+  const target = el ? el.closest('.choice, .btn:not(:disabled), #cRing, .hit-edge, .hit-corner') : null;
+  if (!target) {
+    resetDwell();
+    return;
+  }
+  dwellRingEl.style.display = 'block';
+  dwellRingEl.style.left = x + 'px';
+  dwellRingEl.style.top = y + 'px';
+
+  if (target !== dwellTarget) {
+    if (dwellTarget) dwellTarget.classList.remove('hand-hover');
+    dwellTarget = target;
+    dwellTarget.classList.add('hand-hover');
+    dwellStart = performance.now();
+    dwellFired = false;
+    dwellArcEl.style.strokeDashoffset = '113.1';
+    return;
+  }
+
+  if (!dwellFired) {
+    const prog = Math.min(1, (performance.now() - dwellStart) / DWELL_MS);
+    dwellArcEl.style.strokeDashoffset = String(113.1 * (1 - prog));
+    if (prog >= 1) {
+      dwellFired = true;
+      dwellRingEl.style.display = 'none';
+      if (target.id === 'cRing' || target.classList.contains('hit-edge') || target.classList.contains('hit-corner')) {
+        target.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
+      } else {
+        target.click();
+      }
+    }
+  }
+}
+
+async function toggleInputMode() {
+  if (!handMode) {
+    await enableHandMode();
+  } else {
+    disableHandMode();
+  }
+}
+
+async function enableHandMode() {
+  if (typeof Hands === 'undefined') {
+    showToast('MediaPipe 手勢辨識套件尚未載入完成，請確認網路連線或先使用滑鼠／觸控模式。', 4200);
+    return;
+  }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    const isSecure = window.isSecureContext;
+    showToast(
+      isSecure
+        ? '此瀏覽器不支援攝影機存取功能，請繼續使用滑鼠／觸控模式。'
+        : '攝影機需要在 HTTPS 或 localhost 環境下才能開啟喔！已為你保留滑鼠／觸控模式。',
+      4800
+    );
+    return;
+  }
+
+  modeBtnEl.textContent = '⏳ 請求鏡頭權限中…';
+  camBoxEl.style.display = 'block';
+  camStatusEl.textContent = '正在請求鏡頭權限…';
+
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+      audio: false
+    });
+    videoEl.srcObject = camStream;
+    await videoEl.play();
+    camOverlayEl.width = videoEl.videoWidth || 320;
+    camOverlayEl.height = videoEl.videoHeight || 240;
+
+    if (!mpHands) {
+      mpHands = new Hands({
+        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+      });
+      mpHands.setOptions({
+        maxNumHands: 1,
+        modelComplexity: 1,
+        minDetectionConfidence: 0.6,
+        minTrackingConfidence: 0.55
+      });
+      mpHands.onResults(onHandResults);
+    }
+
+    handMode = true;
+    handCursorEl.style.display = 'block';
+    modeBtnEl.classList.add('active');
+    modeBtnEl.textContent = '✋ 攝影機手勢：開';
+    camStatusEl.textContent = '已啟動！停駐即可選取';
+    showToast('手勢追蹤已啟動！食指停在選項、邊或頂點上 0.9 秒會自動選取；捏合則可描繪／拖曳。', 4200);
+
+    const processFrame = async () => {
+      if (!handMode) return;
+      if (videoEl.readyState >= 2 && !isSendingFrame) {
+        isSendingFrame = true;
+        try {
+          await mpHands.send({ image: videoEl });
+        } catch (e) {
+          // 忽略單幀錯誤保持流暢
+        } finally {
+          isSendingFrame = false;
+        }
+      }
+      camRafId = requestAnimationFrame(processFrame);
+    };
+    camRafId = requestAnimationFrame(processFrame);
+  } catch (err) {
+    disableHandMode();
+    let reason = '無法開啟攝影機';
+    if (err && err.name === 'NotAllowedError') {
+      reason = '瀏覽器或系統已封鎖攝影機權限，請在網址列左側允許鏡頭後再試。';
+    } else if (err && err.name === 'NotFoundError') {
+      reason = '找不到可用的攝影機設備，請確認鏡頭已連接。';
+    } else if (err && err.name === 'NotReadableError') {
+      reason = '攝影機目前被其他程式佔用中，請關閉其他視訊軟體後再試。';
+    }
+    showToast(`${reason}（已自動切換回滑鼠／觸控模式）`, 4800);
+  }
+}
+
+function disableHandMode() {
+  handMode = false;
+  resetDwell();
+  if (camRafId) {
+    cancelAnimationFrame(camRafId);
+    camRafId = null;
+  }
+  if (camStream) {
+    camStream.getTracks().forEach(t => t.stop());
+    camStream = null;
+  }
+  videoEl.srcObject = null;
+  camBoxEl.style.display = 'none';
+  handCursorEl.style.display = 'none';
+  camOverlayCtx.clearRect(0, 0, camOverlayEl.width, camOverlayEl.height);
+  modeBtnEl.classList.remove('active');
+  modeBtnEl.textContent = '🖱️ 滑鼠／觸控模式';
+  if (lastPinch) {
+    dispatchFakePointer('pointerup', lastCursor.x, lastCursor.y);
+    lastPinch = false;
+  }
+}
+
+function dispatchFakePointer(type, x, y) {
+  const el = document.elementFromPoint(x, y);
+  if (!el) return;
+  const ev = new PointerEvent(type, {
+    bubbles: true, cancelable: true,
+    clientX: x, clientY: y, pointerType: 'touch'
+  });
+  el.dispatchEvent(ev);
+  if (type === 'pointerdown') {
+    const clickable = el.closest('.choice, button:not(:disabled), .hit-edge, .hit-corner, #cRing');
+    if (clickable) {
+      if (clickable.classList.contains('hit-edge') || clickable.classList.contains('hit-corner') || clickable.id === 'cRing') {
+        clickable.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
+      } else if (clickable.click) {
+        clickable.click();
+      }
+    }
+  }
+}
+
+function drawMiniSkeleton(lm) {
+  const w = camOverlayEl.width, h = camOverlayEl.height;
+  camOverlayCtx.clearRect(0, 0, w, h);
+  const pairs = [
+    [0,1],[1,2],[2,3],[3,4],
+    [0,5],[5,6],[6,7],[7,8],
+    [5,9],[9,10],[10,11],[11,12],
+    [9,13],[13,14],[14,15],[15,16],
+    [13,17],[17,18],[18,19],[19,20],[0,17]
+  ];
+  camOverlayCtx.strokeStyle = 'rgba(79, 184, 151, 0.9)';
+  camOverlayCtx.lineWidth = 3;
+  pairs.forEach(([a, b]) => {
+    camOverlayCtx.beginPath();
+    camOverlayCtx.moveTo(lm[a].x * w, lm[a].y * h);
+    camOverlayCtx.lineTo(lm[b].x * w, lm[b].y * h);
+    camOverlayCtx.stroke();
+  });
+  [4, 8].forEach(idx => {
+    camOverlayCtx.fillStyle = idx === 8 ? '#f5b942' : '#ff7f7f';
+    camOverlayCtx.beginPath();
+    camOverlayCtx.arc(lm[idx].x * w, lm[idx].y * h, 6, 0, Math.PI * 2);
+    camOverlayCtx.fill();
+  });
+}
+
+function onHandResults(results) {
+  if (!handMode) return;
+  if (!results.multiHandLandmarks || results.multiHandLandmarks.length === 0) {
+    camOverlayCtx.clearRect(0, 0, camOverlayEl.width, camOverlayEl.height);
+    camStatusEl.textContent = '請將手舉到鏡頭前';
+    handCursorEl.classList.remove('pinch');
+    resetDwell();
+    if (lastPinch) {
+      dispatchFakePointer('pointerup', lastCursor.x, lastCursor.y);
+      lastPinch = false;
+    }
+    return;
+  }
+  const lm = results.multiHandLandmarks[0];
+  drawMiniSkeleton(lm);
+
+  const indexTip = lm[8];
+  const thumbTip = lm[4];
+
+  const rawX = (1 - indexTip.x) * window.innerWidth;
+  const rawY = indexTip.y * window.innerHeight;
+  smoothX = smoothX * 0.80 + rawX * 0.20;
+  smoothY = smoothY * 0.80 + rawY * 0.20;
+  lastCursor = { x: smoothX, y: smoothY };
+
+  handCursorEl.style.left = smoothX + 'px';
+  handCursorEl.style.top = smoothY + 'px';
+
+  const pinchDist = Math.hypot(indexTip.x - thumbTip.x, indexTip.y - thumbTip.y);
+  const isPinch = pinchDist < 0.06;
+
+  if (isPinch) {
+    resetDwell();
+    handCursorEl.classList.add('pinch');
+    camStatusEl.textContent = '✨ 捏合操作中';
+    if (!lastPinch) {
+      dispatchFakePointer('pointerdown', smoothX, smoothY);
+    } else {
+      dispatchFakePointer('pointermove', smoothX, smoothY);
+    }
+  } else {
+    handCursorEl.classList.remove('pinch');
+    camStatusEl.textContent = '停駐選取｜捏合描繪拖曳';
+    if (lastPinch) {
+      dispatchFakePointer('pointerup', smoothX, smoothY);
+    }
+    updateDwellClick(smoothX, smoothY);
+  }
+  lastPinch = isPinch;
+}
+
+/* =====================================================================
+   共用圖形 SVG 資料庫（6 種圖形）
+===================================================================== */
+const shapeMeta = {
+  triangle:  { name: '三角形', svg: '<polygon points="36,8 64,58 8,58" fill="#ff9e8f"/>' },
+  square:    { name: '正方形', svg: '<rect x="12" y="12" width="48" height="48" rx="4" fill="#4fb897"/>' },
+  rect:      { name: '長方形', svg: '<rect x="6" y="18" width="60" height="36" rx="4" fill="#f5b942"/>' },
+  circle:    { name: '圓形',   svg: '<circle cx="36" cy="36" r="25" fill="#7c9bff"/>' },
+  trapezoid: { name: '梯形',   svg: '<polygon points="20,16 52,16 66,56 6,56" fill="#c58df5"/>' },
+  kite:      { name: '箏形',   svg: '<polygon points="36,6 58,28 36,66 14,28" fill="#ff8fb1"/>' }
+};
+
+/* =====================================================================
+   遊戲主狀態與導覽
+===================================================================== */
+const game = document.getElementById('game');
+const progressEl = document.getElementById('progress');
+const stageLabelEl = document.getElementById('stageLabel');
+
+const stageNames = ['魔法繪圖師', '圖形建造師', '緊急修復任務', '幾何大挑戰'];
+let stage = 0;
+let stageStarted = false;
+let task = 0;
+
+function updateTop() {
+  progressEl.innerHTML = stageNames.map((s, i) =>
+    `<span class="dot ${i < stage ? 'done' : i === stage ? 'current' : ''}"></span>`
+  ).join('');
+  stageLabelEl.textContent = stage < 4 ? `第 ${stage + 1} 關｜${stageNames[stage]}` : '冒險通關！';
+}
+
+function setFeedback(msg, kind = '') {
+  const el = document.getElementById('feedback');
+  if (!el) return;
+  el.textContent = msg;
+  el.className = 'feedback ' + kind;
+}
+
+function renderIntro(title, desc, emoji) {
+  game.innerHTML = `
+    <div class="intro">
+      <div class="magic-hero">${emoji}</div>
+      <h2>${title}</h2>
+      <p style="color:var(--muted);line-height:1.7;max-width:560px;margin:0 auto 20px;">${desc}</p>
+      <div class="actions">
+        <button class="btn" onclick="beginStage()">開始挑戰！</button>
+      </div>
+    </div>`;
+}
+
+function beginStage() {
+  playClick();
+  stageStarted = true;
+  task = 0;
+  render();
+}
+
+function nextStage() {
+  playWin();
+  stage++;
+  stageStarted = false;
+  task = 0;
+  render();
+}
+
+function render() {
+  resetDwell();
+  updateTop();
+  if (stage === 0) renderStage1();
+  else if (stage === 1) renderStage2();
+  else if (stage === 2) renderStage3();
+  else if (stage === 3) renderStage4();
+  else renderCompletion();
+}
+
+/* =====================================================================
+   第 1 關｜魔法繪圖師（擴充為 6 種圖形軌跡描繪）
+===================================================================== */
+const drawTasks = [
+  {
+    name: '三角形', edges: 3, corners: 3,
+    desc: '有 3 條直直的邊、3 個尖尖的頂點，是很穩固的圖形！',
+    pts: [[180, 48], [305, 252], [55, 252]]
+  },
+  {
+    name: '正方形', edges: 4, corners: 4,
+    desc: '有 4 條一樣長的邊、4 個直角頂點，像方方正正的積木！',
+    pts: [[90, 62], [270, 62], [270, 242], [90, 242]]
+  },
+  {
+    name: '長方形', edges: 4, corners: 4,
+    desc: '有 4 條邊（對邊一樣長）、4 個頂點，像書本和門一樣！',
+    pts: [[58, 92], [302, 92], [302, 222], [58, 222]]
+  },
+  {
+    name: '圓形', edges: 0, corners: 0, circle: true,
+    desc: '圓形沒有直直的邊，也沒有頂點，像太陽和時鐘一樣圓滾滾！'
+  },
+  {
+    name: '梯形', edges: 4, corners: 4,
+    desc: '有 4 條邊與 4 個頂點，只有「一組對邊（上下兩邊）互相平行」，像屋頂與滑梯！',
+    pts: [[110, 72], [250, 72], [312, 232], [48, 232]]
+  },
+  {
+    name: '箏形', edges: 4, corners: 4,
+    desc: '有 4 條邊與 4 個頂點，相鄰兩組邊分別一樣長（上兩邊一樣短、下兩邊一樣長），像飛在天上的風箏！',
+    pts: [[180, 36], [282, 126], [180, 266], [78, 126]]
+  }
+];
+
+let drawCtxState = null;
+
+function renderStage1() {
+  if (!stageStarted) {
+    renderIntro(
+      '第 1 關｜魔法繪圖師',
+      '依序描繪 6 種魔法圖形（三角形、正方形、長方形、圓形、梯形、箏形）！沿著虛線描繪就能解鎖圖形特徵卡。',
+      '🪄'
+    );
+    return;
+  }
+  const item = drawTasks[task];
+  game.innerHTML = `
+    <span class="badge">任務 ${task + 1}／${drawTasks.length}</span>
+    <h2>描繪${item.name}！</h2>
+    <div class="instruction">
+      ${item.circle
+        ? '請沿著圓形虛線繞一圈描繪（按住拖曳即可，手勢模式請捏合移動）。'
+        : `請依照 1 → 2 → ${item.pts.length} 最後回到 1 的順序，沿著虛線描繪！`}
+    </div>
+    <div class="canvas-stage">
+      <div class="canvas-wrap">
+        <canvas id="drawCanvas" class="draw-canvas" width="360" height="300"></canvas>
+      </div>
+      <div id="featureSlot"></div>
+    </div>
+    <div class="feedback" id="feedback">${item.circle ? '從圓周上開始描繪吧！' : '請從數字 1 出發！'}</div>
+    <div class="actions">
+      <button class="btn secondary" onclick="renderStage1()">重新描繪</button>
+      <button class="btn" id="s1NextBtn" disabled onclick="nextS1Task()">
+        ${task < drawTasks.length - 1 ? '下一個圖形' : '前往第 2 關'}
+      </button>
+    </div>`;
+
+  setupDrawCanvas(item);
+}
+
+function nextS1Task() {
+  playClick();
+  if (task < drawTasks.length - 1) {
+    task++;
+    renderStage1();
+  } else {
+    nextStage();
+  }
+}
+
+function distToSegment(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1, dy = y2 - y1;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq === 0) return Math.hypot(px - x1, py - y1);
+  let t = ((px - x1) * dx + (py - y1) * dy) / lenSq;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+
+function setupDrawCanvas(item) {
+  const c = document.getElementById('drawCanvas');
+  const ctx = c.getContext('2d');
+
+  drawCtxState = {
+    item,
+    points: item.circle ? [] : item.pts,
+    visited: [],
+    freeTrail: [],
+    step: 0,
+    drawing: false,
+    done: false,
+    circleProgress: 0,
+    lastAngle: null,
+    warnCooldown: 0
+  };
+
+  function redraw() {
+    ctx.clearRect(0, 0, c.width, c.height);
+
+    ctx.strokeStyle = '#cbc2e3';
+    ctx.lineWidth = 6;
+    ctx.setLineDash([8, 9]);
+    ctx.beginPath();
+    if (item.circle) {
+      ctx.arc(180, 150, 96, 0, Math.PI * 2);
+    } else {
+      ctx.moveTo(...item.pts[0]);
+      item.pts.slice(1).forEach(p => ctx.lineTo(...p));
+      ctx.closePath();
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    if (drawCtxState.freeTrail.length > 1) {
+      ctx.strokeStyle = 'rgba(245, 185, 66, 0.55)';
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(...drawCtxState.freeTrail[0]);
+      drawCtxState.freeTrail.slice(1).forEach(p => ctx.lineTo(...p));
+      ctx.stroke();
+    }
+
+    const v = drawCtxState.visited;
+    if (v.length > 1) {
+      ctx.strokeStyle = '#4fb897';
+      ctx.lineWidth = 9;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(...v[0]);
+      v.slice(1).forEach(p => ctx.lineTo(...p));
+      ctx.stroke();
+    }
+
+    if (item.circle && drawCtxState.circleProgress > 0) {
+      ctx.strokeStyle = '#4fb897';
+      ctx.lineWidth = 10;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(180, 150, 96, -Math.PI / 2, -Math.PI / 2 + drawCtxState.circleProgress);
+      ctx.stroke();
+    }
+
+    if (!item.circle) {
+      item.pts.forEach((p, i) => {
+        const isNext = (drawCtxState.step === i) || (drawCtxState.step === item.pts.length && i === 0);
+        ctx.fillStyle = drawCtxState.done ? '#4fb897' : (isNext ? '#f5b942' : '#7868c8');
+        ctx.beginPath();
+        ctx.arc(p[0], p[1], isNext && !drawCtxState.done ? 16 : 13, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 14px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(i + 1, p[0], p[1]);
+      });
+    }
+  }
+
+  function getPos(e) {
+    const r = c.getBoundingClientRect();
+    return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height];
+  }
+
+  function showDoneFeature() {
+    drawCtxState.done = true;
+    document.getElementById('s1NextBtn').disabled = false;
+    const r = c.getBoundingClientRect();
+    burst(r.left + r.width / 2, r.top + r.height / 2);
+    playWin();
+    setFeedback(`太棒了！成功喚醒「${item.name}」！`, 'good');
+    document.getElementById('featureSlot').innerHTML = `
+      <div class="feature-card">
+        <h3>✨ ${item.name}特徵解鎖！</h3>
+        <div>${item.desc}</div>
+        <div class="feature-chips">
+          <span class="chip">邊數：${item.circle ? '0（曲線）' : item.edges + ' 條直邊'}</span>
+          <span class="chip">頂點數：${item.corners} 個</span>
+        </div>
+      </div>`;
+  }
+
+  function onMove(e) {
+    if (!drawCtxState || !drawCtxState.drawing || drawCtxState.done) return;
+    const p = getPos(e);
+    drawCtxState.freeTrail.push(p);
+    if (drawCtxState.freeTrail.length > 90) drawCtxState.freeTrail.shift();
+
+    if (item.circle) {
+      const dist = Math.hypot(p[0] - 180, p[1] - 150);
+      if (dist >= 68 && dist <= 124) {
+        const ang = Math.atan2(p[1] - 150, p[0] - 180);
+        if (drawCtxState.lastAngle !== null) {
+          let delta = ang - drawCtxState.lastAngle;
+          while (delta > Math.PI) delta -= Math.PI * 2;
+          while (delta < -Math.PI) delta += Math.PI * 2;
+          if (Math.abs(delta) < 1.0) drawCtxState.circleProgress += Math.abs(delta);
+        }
+        drawCtxState.lastAngle = ang;
+        if (drawCtxState.circleProgress >= Math.PI * 1.85) showDoneFeature();
+      } else if (Date.now() > drawCtxState.warnCooldown) {
+        setFeedback('再靠近圓形虛線一點點喔！', 'warn');
+        drawCtxState.warnCooldown = Date.now() + 900;
+      }
+      redraw();
+      return;
+    }
+
+    let minD = 999;
+    for (let i = 0; i < item.pts.length; i++) {
+      const a = item.pts[i], b = item.pts[(i + 1) % item.pts.length];
+      minD = Math.min(minD, distToSegment(p[0], p[1], a[0], a[1], b[0], b[1]));
+    }
+    if (minD > 38 && Date.now() > drawCtxState.warnCooldown) {
+      setFeedback('有點偏離虛線囉，再貼近一點描繪～', 'warn');
+      drawCtxState.warnCooldown = Date.now() + 1000;
+    }
+
+    const targetIdx = drawCtxState.step < item.pts.length ? drawCtxState.step : 0;
+    const target = item.pts[targetIdx];
+    if (Math.hypot(p[0] - target[0], p[1] - target[1]) < 30) {
+      const rect = c.getBoundingClientRect();
+      burst(rect.left + target[0] * rect.width / c.width, rect.top + target[1] * rect.height / c.height, ['#f5b942', '#4fb897'], 10);
+      playCount(drawCtxState.step);
+
+      if (drawCtxState.step === 0) {
+        drawCtxState.visited = [target];
+        drawCtxState.step = 1;
+        setFeedback('很好！接著往 2 畫過去。');
+      } else if (drawCtxState.step < item.pts.length) {
+        drawCtxState.visited.push(target);
+        drawCtxState.step++;
+        if (drawCtxState.step < item.pts.length) {
+          setFeedback(`很棒！接著往 ${drawCtxState.step + 1} 畫過去。`);
+        } else {
+          setFeedback('快完成囉！最後回到數字 1。');
+        }
+      } else {
+        drawCtxState.visited.push(target);
+        showDoneFeature();
+      }
+    }
+    redraw();
+  }
+
+  c.addEventListener('pointerdown', e => {
+    if (drawCtxState.done) return;
+    drawCtxState.drawing = true;
+    drawCtxState.lastAngle = null;
+    onMove(e);
+  });
+  c.addEventListener('pointermove', onMove);
+  window.onpointerup = () => { if (drawCtxState) drawCtxState.drawing = false; };
+
+  redraw();
+}
+
+/* =====================================================================
+   第 2 關｜圖形建造師（擴充為 6 題完整題組）
+===================================================================== */
+const builderTasks = [
+  {
+    id: 'triangle', name: '三角形',
+    prompt: '請找出：「有 3 條直邊、3 個頂點」的圖形！',
+    edges: [[160, 40, 275, 218], [275, 218, 45, 218], [45, 218, 160, 40]],
+    corners: [[160, 40], [275, 218], [45, 218]]
+  },
+  {
+    id: 'square', name: '正方形',
+    prompt: '請找出：「有 4 條一樣長的邊、4 個直角頂點」的圖形！',
+    edges: [[85, 55, 235, 55], [235, 55, 235, 205], [235, 205, 85, 205], [85, 205, 85, 55]],
+    corners: [[85, 55], [235, 55], [235, 205], [85, 205]]
+  },
+  {
+    id: 'rect', name: '長方形',
+    prompt: '請找出：「對邊一樣長、一長一短，有 4 個頂點」的圖形！',
+    edges: [[45, 78, 275, 78], [275, 78, 275, 198], [275, 198, 45, 198], [45, 198, 45, 78]],
+    corners: [[45, 78], [275, 78], [275, 198], [45, 198]]
+  },
+  {
+    id: 'circle', name: '圓形', isCircle: true,
+    prompt: '請找出：「沒有直邊，也沒有任何頂點，圓滾滾」的圖形！'
+  },
+  {
+    id: 'trapezoid', name: '梯形',
+    prompt: '請找出：「只有上下一組對邊平行，上面較短、下面較長」的圖形！',
+    edges: [[105, 62, 215, 62], [215, 62, 282, 206], [282, 206, 38, 206], [38, 206, 105, 62]],
+    corners: [[105, 62], [215, 62], [282, 206], [38, 206]]
+  },
+  {
+    id: 'kite', name: '箏形',
+    prompt: '請找出：「相鄰兩組邊一樣長（上短下長），像風箏一樣」的圖形！',
+    edges: [[160, 26, 250, 104], [250, 104, 160, 232], [160, 232, 70, 104], [70, 104, 160, 26]],
+    corners: [[160, 26], [250, 104], [160, 232], [70, 104]]
+  }
+];
+
+let builderPhase = 'select';
+
+function renderStage2() {
+  if (!stageStarted) {
+    renderIntro(
+      '第 2 關｜圖形建造師',
+      '共 6 道完整關卡！先依據幾何特徵挑出圖形，再親手「點擊每一條邊和頂點」，每點一下就會發光報數！',
+      '🏗️'
+    );
+    return;
+  }
+  const item = builderTasks[task];
+  if (builderPhase === 'select') {
+    const options = Object.keys(shapeMeta).map(id => ({ id, ...shapeMeta[id] }));
+    game.innerHTML = `
+      <span class="badge">任務 ${task + 1}／${builderTasks.length}｜步驟 1：選圖形</span>
+      <h2>圖形建造師挑戰</h2>
+      <div class="instruction">${item.prompt}</div>
+      <div class="choice-grid">
+        ${options.map(o => `
+          <button class="choice" onclick="pickBuilderChoice(this, '${o.id}', '${item.id}')">
+            <svg width="68" height="68" viewBox="0 0 72 72">${o.svg}</svg>
+            <span>${o.name}</span>
+          </button>`).join('')}
+      </div>
+      <div class="feedback" id="feedback">點選你認為正確的圖形！（手勢模式停住 0.9 秒即可自動選取）</div>`;
+  } else {
+    renderBuilderCount(item);
+  }
+}
+
+function pickBuilderChoice(btn, chosen, target) {
+  if (chosen === target) {
+    btn.classList.add('correct');
+    const r = btn.getBoundingClientRect();
+    burst(r.left + r.width / 2, r.top + r.height / 2);
+    playWin();
+    setFeedback('答對了！接著來親手數一數它的邊和頂點！', 'good');
+    setTimeout(() => { builderPhase = 'count'; resetDwell(); renderStage2(); }, 600);
+  } else {
+    btn.classList.add('wrong');
+    playError();
+    setFeedback('不太對喔，再看看題目提示的特徵～', 'err');
+  }
+}
+
+function renderBuilderCount(item) {
+  if (item.isCircle) {
+    game.innerHTML = `
+      <span class="badge">任務 ${task + 1}／${builderTasks.length}｜步驟 2：確認圓形特徵</span>
+      <h2>點亮圓形的曲邊！</h2>
+      <div class="instruction">
+        圓形沒有直邊也沒有頂點！請點擊圓形的<b>彎曲邊界</b>確認一下。
+      </div>
+      <div class="svg-stage">
+        <svg width="320" height="240" viewBox="0 0 320 240">
+          <circle id="cRing" cx="160" cy="120" r="82" fill="none" stroke="#cfc7e6" stroke-width="14" style="cursor:pointer;transition:all .25s;" />
+        </svg>
+      </div>
+      <div class="feedback" id="feedback">點點看圓形的邊緣吧！</div>
+      <div class="actions">
+        <button class="btn" id="s2NextBtn" disabled onclick="nextS2Task()">
+          ${task < builderTasks.length - 1 ? '下一題' : '前往第 3 關'}
+        </button>
+      </div>`;
+    document.getElementById('cRing').addEventListener('click', e => {
+      e.target.setAttribute('stroke', '#4fb897');
+      e.target.setAttribute('fill', 'rgba(79,184,151,0.14)');
+      playWin();
+      burst(e.clientX || 200, e.clientY || 200, ['#4fb897', '#7c9bff'], 20);
+      setFeedback('答對了！圓形只有 1 條彎曲的邊界，0 個頂點！', 'good');
+      document.getElementById('s2NextBtn').disabled = false;
+    });
+    return;
+  }
+
+  const doneEdges = new Set();
+  const doneCorners = new Set();
+  const totalE = item.edges.length;
+  const totalC = item.corners.length;
+
+  game.innerHTML = `
+    <span class="badge">任務 ${task + 1}／${builderTasks.length}｜步驟 2：數邊與頂點</span>
+    <h2>數一數：${item.name}</h2>
+    <div class="instruction">
+      請<b>親手點擊</b>每一條「邊」和每一個「頂點」，全部點亮就過關！<br>
+      進度：<strong id="countProgress">邊 0／${totalE}、頂點 0／${totalC}</strong>
+    </div>
+    <div class="svg-stage">
+      <svg width="320" height="255" viewBox="0 0 320 255">
+        ${item.edges.map((e, i) => `<line id="be-${i}" class="vis-edge" x1="${e[0]}" y1="${e[1]}" x2="${e[2]}" y2="${e[3]}"/>`).join('')}
+        ${item.edges.map((e, i) => `<line class="hit-edge" data-edge="${i}" x1="${e[0]}" y1="${e[1]}" x2="${e[2]}" y2="${e[3]}"/>`).join('')}
+        ${item.corners.map((c, i) => `<circle class="hit-corner" data-corner="${i}" cx="${c[0]}" cy="${c[1]}" r="15"/>`).join('')}
+      </svg>
+    </div>
+    <div class="feedback" id="feedback">點點看任何一條邊或一個角吧！</div>
+    <div class="actions">
+      <button class="btn" id="s2NextBtn" disabled onclick="nextS2Task()">
+        ${task < builderTasks.length - 1 ? '下一題' : '前往第 3 關'}
+      </button>
+    </div>`;
+
+  const checkComplete = () => {
+    document.getElementById('countProgress').textContent = `邊 ${doneEdges.size}／${totalE}、頂點 ${doneCorners.size}／${totalC}`;
+    if (doneEdges.size === totalE && doneCorners.size === totalC) {
+      document.getElementById('s2NextBtn').disabled = false;
+      playWin();
+      setFeedback(`完成！${item.name}共有 ${totalE} 條邊與 ${totalC} 個頂點！`, 'good');
+    }
+  };
+
+  game.querySelectorAll('.hit-edge').forEach(el => {
+    el.addEventListener('click', e => {
+      const i = el.dataset.edge;
+      if (doneEdges.has(i)) return;
+      doneEdges.add(i);
+      document.getElementById('be-' + i).classList.add('done');
+      playCount(doneEdges.size - 1);
+      burst(e.clientX || 200, e.clientY || 200, ['#4fb897', '#a6ebd2'], 12);
+      setFeedback(`找到第 ${doneEdges.size} 條邊！`);
+      checkComplete();
+    });
+  });
+
+  game.querySelectorAll('.hit-corner').forEach(el => {
+    el.addEventListener('click', e => {
+      const i = el.dataset.corner;
+      if (doneCorners.has(i)) return;
+      doneCorners.add(i);
+      el.classList.add('done');
+      playCount(doneCorners.size + 3);
+      burst(e.clientX || 200, e.clientY || 200, ['#f5b942', '#ffe299'], 14);
+      setFeedback(`找到第 ${doneCorners.size} 個頂點！`);
+      checkComplete();
+    });
+  });
+}
+
+function nextS2Task() {
+  playClick();
+  builderPhase = 'select';
+  if (task < builderTasks.length - 1) {
+    task++;
+    renderStage2();
+  } else {
+    nextStage();
+  }
+}
+
+/* =====================================================================
+   第 3 關｜緊急修復任務（擴充為 6 道不同情境 Drag & Drop）
+===================================================================== */
+const bridgeTasks = [
+  {
+    scene: '情境 1｜魔法石橋',
+    title: '修復斷裂的魔法橋！',
+    answer: 'square',
+    hint: '橋墩缺了一個「<b>四條邊一樣長、四個頂點</b>」的積木，請拖進缺口！',
+    filledSvg: '<svg width="104" height="84" viewBox="0 0 64 64"><rect x="6" y="6" width="52" height="52" rx="6" fill="#4fb897" stroke="#2c8a6b" stroke-width="3"/></svg>'
+  },
+  {
+    scene: '情境 2｜長廊木橋',
+    title: '補上長廊木橋的橫樑！',
+    answer: 'rect',
+    hint: '這座長橋需要一個「<b>對邊一樣長、兩長兩短</b>」的長方形木板！',
+    filledSvg: '<svg width="128" height="84" viewBox="0 0 80 56"><rect x="4" y="10" width="72" height="36" rx="6" fill="#f5b942" stroke="#c98916" stroke-width="3"/></svg>'
+  },
+  {
+    scene: '情境 3｜城堡尖頂',
+    title: '補上魔法屋的三角屋頂！',
+    answer: 'triangle',
+    hint: '屋頂破了洞！需要「<b>3 條邊、3 個頂點</b>」的穩固圖形才能擋雨。',
+    filledSvg: '<svg width="112" height="86" viewBox="0 0 72 64"><polygon points="36,4 68,58 4,58" fill="#ff9e8f" stroke="#d45f50" stroke-width="3"/></svg>'
+  },
+  {
+    scene: '情境 4｜鐘樓圓窗',
+    title: '裝回鐘樓的玻璃時鐘！',
+    answer: 'circle',
+    hint: '時鐘掉下來了！快找「<b>沒有直邊、沒有頂點</b>」的圓形裝回去。',
+    filledSvg: '<svg width="92" height="86" viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="#7c9bff" stroke="#4f6fd1" stroke-width="3"/></svg>'
+  },
+  {
+    scene: '情境 5｜城堡堤坡',
+    title: '修復梯形護城滑梯！',
+    answer: 'trapezoid',
+    hint: '需要「<b>上下一組對邊平行，上面較短、下面較長</b>」的梯形石塊！',
+    filledSvg: '<svg width="118" height="84" viewBox="0 0 72 56"><polygon points="18,6 54,6 68,50 4,50" fill="#c58df5" stroke="#8a52ba" stroke-width="3"/></svg>'
+  },
+  {
+    scene: '情境 6｜風之塔機關',
+    title: '修好風箏機關的能量核！',
+    answer: 'kite',
+    hint: '塔頂風箏壞了！請拖入「<b>上兩邊短且相等、下兩邊長且相等</b>」的箏形！',
+    filledSvg: '<svg width="96" height="88" viewBox="0 0 64 68"><polygon points="32,4 54,26 32,64 10,26" fill="#ff8fb1" stroke="#cf5378" stroke-width="3"/></svg>'
+  }
+];
+
+function renderStage3() {
+  if (!stageStarted) {
+    renderIntro(
+      '第 3 關｜緊急修復任務',
+      '共 6 道情境修復機關！請把正確的幾何積木「拖曳」到缺口裡，修好後小魔法師就能開心通關！支援滑鼠與觸控拖曳。',
+      '🌉'
+    );
+    return;
+  }
+  const item = bridgeTasks[task];
+  const pieces = Object.keys(shapeMeta).map(id => ({ id, ...shapeMeta[id] }));
+
+  game.innerHTML = `
+    <span class="badge">任務 ${task + 1}／${bridgeTasks.length}</span>
+    <h2>${item.title}</h2>
+    <div class="instruction">${item.hint}</div>
+
+    <div class="bridge-scene">
+      <div class="scene-tag">${item.scene}</div>
+      <div class="cloud" style="top:18px;left:18%;">☁️</div>
+      <div class="cloud" style="top:28px;right:14%;">☁️</div>
+      <div class="wizard-actor" id="wizActor">🧙</div>
+      <div class="bridge-deck">
+        <div class="deck-side"></div>
+        <div class="drop-zone" id="bridgeDrop">?</div>
+        <div class="deck-side"></div>
+      </div>
+    </div>
+
+    <div class="tray">
+      ${pieces.map(p => `
+        <div class="drag-piece" data-shape="${p.id}">
+          <svg width="54" height="54" viewBox="0 0 72 72">${p.svg}</svg>
+          <span>${p.name}</span>
+        </div>`).join('')}
+    </div>
+
+    <div class="feedback" id="feedback">按住下方積木，拖到缺口放開！</div>
+    <div class="actions">
+      <button class="btn" id="s3NextBtn" disabled onclick="nextS3Task()">
+        ${task < bridgeTasks.length - 1 ? '修復下一個機關' : '前往第 4 關大挑戰'}
+      </button>
+    </div>`;
+
+  setupBridgeDrag(item);
+}
+
+function setupBridgeDrag(item) {
+  const dz = document.getElementById('bridgeDrop');
+  const wiz = document.getElementById('wizActor');
+  let solved = false;
+  let ghost = null;
+  let activeShape = null;
+
+  function onPointerMove(e) {
+    if (!ghost) return;
+    ghost.style.left = e.clientX + 'px';
+    ghost.style.top = e.clientY + 'px';
+    const r = dz.getBoundingClientRect();
+    const inside = e.clientX >= r.left - 18 && e.clientX <= r.right + 18 && e.clientY >= r.top - 18 && e.clientY <= r.bottom + 18;
+    dz.classList.toggle('over', inside);
+  }
+
+  function onPointerUp(e) {
+    if (!ghost) return;
+    const r = dz.getBoundingClientRect();
+    const inside = e.clientX >= r.left - 18 && e.clientX <= r.right + 18 && e.clientY >= r.top - 18 && e.clientY <= r.bottom + 18;
+    dz.classList.remove('over');
+    ghost.remove();
+    ghost = null;
+    window.removeEventListener('pointermove', onPointerMove);
+    window.removeEventListener('pointerup', onPointerUp);
+
+    if (!inside) return;
+    if (activeShape === item.answer) {
+      solved = true;
+      dz.classList.add('filled');
+      dz.innerHTML = item.filledSvg;
+      burst(r.left + r.width / 2, r.top + r.height / 2, ['#f5b942', '#4fb897', '#fff'], 30);
+      playWin();
+      setFeedback('修復成功！看小魔法師開心地走過去囉！', 'good');
+      document.getElementById('s3NextBtn').disabled = false;
+      setTimeout(() => wiz.classList.add('walk'), 260);
+    } else {
+      dz.classList.remove('shake');
+      void dz.offsetWidth;
+      dz.classList.add('shake');
+      playError();
+      setFeedback('形狀不符合缺口喔！再檢查看看題目的特徵提示。', 'err');
+    }
+  }
+
+  game.querySelectorAll('.drag-piece').forEach(piece => {
+    piece.addEventListener('pointerdown', e => {
+      if (solved) return;
+      e.preventDefault();
+      playClick();
+      activeShape = piece.dataset.shape;
+      ghost = piece.cloneNode(true);
+      ghost.classList.add('floating-drag');
+      ghost.style.left = e.clientX + 'px';
+      ghost.style.top = e.clientY + 'px';
+      document.body.appendChild(ghost);
+      window.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', onPointerUp);
+    });
+  });
+}
+
+function nextS3Task() {
+  playClick();
+  if (task < bridgeTasks.length - 1) {
+    task++;
+    renderStage3();
+  } else {
+    nextStage();
+  }
+}
+
+/* =====================================================================
+   第 4 關｜幾何大挑戰（含梯形、箏形自由辨識與 3 題總測驗）
+===================================================================== */
+let freeDrawPoints = [];
+let challengeStep = 'draw'; // 'draw' | 'quiz'
+let quizIndex = 0;
+
+const finalQuizList = [
+  {
+    q: '哪一種圖形「沒有任何直邊，也沒有頂點」？',
+    options: ['triangle', 'square', 'circle', 'trapezoid'],
+    ans: 'circle'
+  },
+  {
+    q: '哪一種圖形「只有上下一組對邊平行」？',
+    options: ['square', 'rect', 'trapezoid', 'kite'],
+    ans: 'trapezoid'
+  },
+  {
+    q: '哪一種圖形「上兩邊短且相等、下兩邊長且相等，像風箏一樣」？',
+    options: ['triangle', 'kite', 'trapezoid', 'rect'],
+    ans: 'kite'
+  }
+];
+
+function renderStage4() {
+  if (!stageStarted) {
+    renderIntro(
+      '第 4 關｜幾何大挑戰',
+      '沒有虛線幫忙囉！請憑記憶在空白畫布畫出圖形進行「魔法辨識校正」，最後完成包含梯形與箏形的 3 題總測驗！',
+      '🏆'
+    );
+    return;
+  }
+  if (challengeStep === 'draw') {
+    game.innerHTML = `
+      <span class="badge">大挑戰 1／2｜自由手繪辨識</span>
+      <h2>憑記憶畫出「三角形」！</h2>
+      <div class="instruction">
+        畫布上<b>沒有虛線</b>！請一筆畫出封閉的三角形（3 個轉角），畫完放開後按下「施展魔法辨識」。
+      </div>
+      <div class="canvas-stage">
+        <div class="canvas-wrap">
+          <canvas id="freeCanvas" class="draw-canvas" width="360" height="290"></canvas>
+        </div>
+      </div>
+      <div class="feedback" id="feedback">試著畫一個三角形吧！</div>
+      <div class="actions">
+        <button class="btn secondary" onclick="clearFreeCanvas()">清除重畫</button>
+        <button class="btn mint" onclick="recognizeFreeShape()">✨ 施展魔法辨識</button>
+        <button class="btn" id="s4QuizBtn" disabled onclick="challengeStep='quiz';quizIndex=0;playClick();renderStage4()">前往最終測驗</button>
+      </div>`;
+    setupFreeCanvas();
+  } else {
+    const cur = finalQuizList[quizIndex];
+    game.innerHTML = `
+      <span class="badge">大挑戰 2／2｜觀念總測驗（${quizIndex + 1}／${finalQuizList.length}）</span>
+      <h2>${cur.q}</h2>
+      <div class="choice-grid">
+        ${cur.options.map(id => `
+          <button class="choice" onclick="answerFinalQuiz(this, '${id}' === '${cur.ans}')">
+            <svg width="64" height="64" viewBox="0 0 72 72">${shapeMeta[id].svg}</svg>
+            <span>${shapeMeta[id].name}</span>
+          </button>`).join('')}
+      </div>
+      <div class="feedback" id="feedback">選出正確答案即可進入下一題！</div>`;
+  }
+}
+
+function setupFreeCanvas() {
+  const c = document.getElementById('freeCanvas');
+  const ctx = c.getContext('2d');
+  freeDrawPoints = [];
+  let drawing = false;
+
+  function drawTrail() {
+    ctx.clearRect(0, 0, c.width, c.height);
+    if (freeDrawPoints.length < 2) return;
+    ctx.strokeStyle = '#7868c8';
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(freeDrawPoints[0].x, freeDrawPoints[0].y);
+    for (let i = 1; i < freeDrawPoints.length; i++) {
+      ctx.lineTo(freeDrawPoints[i].x, freeDrawPoints[i].y);
+    }
+    ctx.stroke();
+  }
+
+  function pos(e) {
+    const r = c.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * c.width / r.width, y: (e.clientY - r.top) * c.height / r.height };
+  }
+
+  c.addEventListener('pointerdown', e => {
+    drawing = true;
+    freeDrawPoints = [pos(e)];
+    drawTrail();
+  });
+  c.addEventListener('pointermove', e => {
+    if (!drawing) return;
+    const p = pos(e);
+    const last = freeDrawPoints[freeDrawPoints.length - 1];
+    if (!last || Math.hypot(p.x - last.x, p.y - last.y) > 4) {
+      freeDrawPoints.push(p);
+      drawTrail();
+    }
+  });
+  window.onpointerup = () => { drawing = false; };
+}
+
+function clearFreeCanvas() {
+  playClick();
+  const c = document.getElementById('freeCanvas');
+  if (c) c.getContext('2d').clearRect(0, 0, c.width, c.height);
+  freeDrawPoints = [];
+  setFeedback('已清除，請重新畫一個三角形！');
+}
+
+function recognizeFreeShape() {
+  if (freeDrawPoints.length < 15) {
+    playError();
+    setFeedback('線條太短囉！請畫大一點、完整封閉的圖形。', 'warn');
+    return;
+  }
+  const c = document.getElementById('freeCanvas');
+  const ctx = c.getContext('2d');
+
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  freeDrawPoints.forEach(p => {
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+  });
+  const w = maxX - minX, h = maxY - minY;
+  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+  const size = Math.max(w, h);
+  const closeDist = Math.hypot(
+    freeDrawPoints[0].x - freeDrawPoints[freeDrawPoints.length - 1].x,
+    freeDrawPoints[0].y - freeDrawPoints[freeDrawPoints.length - 1].y
+  );
+
+  if (size < 55 || closeDist > size * 0.65) {
+    playError();
+    setFeedback('圖形還沒閉合喔，試著讓起點和終點接起來！', 'warn');
+    return;
+  }
+
+  const radii = freeDrawPoints.map(p => Math.hypot(p.x - cx, p.y - cy));
+  const avgR = radii.reduce((a, b) => a + b, 0) / radii.length;
+  const stdR = Math.sqrt(radii.reduce((a, r) => a + (r - avgR) ** 2, 0) / radii.length);
+  const circularity = stdR / avgR;
+
+  if (circularity < 0.14) {
+    playError();
+    setFeedback('這看起來比較像圓形喔！試著畫出 3 個尖尖的角（三角形）。', 'warn');
+    return;
+  }
+
+  ctx.clearRect(0, 0, c.width, c.height);
+  ctx.fillStyle = 'rgba(79, 184, 151, 0.18)';
+  ctx.strokeStyle = '#4fb897';
+  ctx.lineWidth = 8;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(cx, minY + 12);
+  ctx.lineTo(maxX - 8, maxY - 10);
+  ctx.lineTo(minX + 8, maxY - 10);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  const rect = c.getBoundingClientRect();
+  burst(rect.left + rect.width / 2, rect.top + rect.height / 2, ['#4fb897', '#f5b942', '#8b7bd3'], 28);
+  playWin();
+  setFeedback('✨ 魔法校正成功！辨識為「三角形（3 條邊、3 個頂點）」！', 'good');
+  document.getElementById('s4QuizBtn').disabled = false;
+}
+
+function answerFinalQuiz(btn, ok) {
+  if (ok) {
+    btn.classList.add('correct');
+    const r = btn.getBoundingClientRect();
+    burst(r.left + r.width / 2, r.top + r.height / 2, ['#f5b942', '#4fb897', '#8b7bd3'], 28);
+    playWin();
+    if (quizIndex < finalQuizList.length - 1) {
+      setFeedback('答對了！準備進入下一題～', 'good');
+      setTimeout(() => { quizIndex++; resetDwell(); renderStage4(); }, 650);
+    } else {
+      setFeedback('全部答對！你已經是真正的幾何魔法師囉！', 'good');
+      setTimeout(() => { nextStage(); }, 750);
+    }
+  } else {
+    btn.classList.add('wrong');
+    playError();
+    setFeedback('再想想看各個圖形的邊與頂點特徵喔～', 'err');
+  }
+}
+
+/* =====================================================================
+   通關頒獎畫面
+===================================================================== */
+function renderCompletion() {
+  game.innerHTML = `
+    <div class="completion">
+      <div class="magic-hero">👑</div>
+      <h2>恭喜通關！你是真正的幾何魔法師！</h2>
+      <p style="color:var(--muted);">你已經順利掌握 6 大圖形（三角形、正方形、長方形、圓形、梯形、箏形），完成所有描繪、數邊角、修復與大挑戰！</p>
+      <div class="summary-grid">
+        <div class="summary-item">🪄 第 1 關：6 種圖形軌跡描繪</div>
+        <div class="summary-item">🏗️ 第 2 關：6 題條件選圖與數邊角</div>
+        <div class="summary-item">🌉 第 3 關：6 種情境拖曳修復機關</div>
+        <div class="summary-item">🏆 第 4 關：自由辨識與 3 題總測驗</div>
+      </div>
+      <div class="actions">
+        <button class="btn" onclick="restartAll()">再玩一次冒險</button>
+      </div>
+    </div>`;
+}
+
+function restartAll() {
+  playClick();
+  stage = 0;
+  stageStarted = false;
+  task = 0;
+  builderPhase = 'select';
+  challengeStep = 'draw';
+  quizIndex = 0;
+  render();
+}
+
+window.onload = function () {
+  render();
+};
+</script>
+</body>
+</html>
